@@ -1,38 +1,66 @@
+
+import sys
+import types
+
+
+if 'audioop' not in sys.modules:
+    audioop_mock = types.ModuleType('audioop')
+
+    audioop_mock.error = type('error', (Exception,), {})
+    sys.modules['audioop'] = audioop_mock
+
+
 import discord
 from discord.ext import commands
-from config import token  # Botun tokenini config dosyasından içe aktarma
+import asyncio
+from config import token  
+
+
+if sys.platform == 'win32':
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 intents = discord.Intents.default()
-intents.members = True  # Botun kullanıcılarla çalışmasına ve onları banlamasına izin verir
+intents.members = True 
 intents.message_content = True
 
 bot = commands.Bot(command_prefix='!', intents=intents)
 
 @bot.event
 async def on_ready():
-    print(f'Giriş yapıldı:  {bot.user.name}')
+    print(f'Sistem Aktif: {bot.user.name} korumaya başladı!')
+
+
+@bot.event
+async def on_message(message):
+    if message.author == bot.user:
+        return
+
+
+    if "https://" in message.content.lower() or "http://" in message.content.lower():
+        try:
+
+            await message.channel.send(f"⚠️ Reklam yasaktır! {message.author.mention} sunucudan banlanıyor...")
+            await message.guild.ban(message.author, reason="Otomatik Reklam Engeli")
+            print(f"Banlandı: {message.author.name} (Link Paylaşımı)")
+        except discord.Forbidden:
+            print("HATA: Botun ban yetkisi yok!")
+        except Exception as e:
+            print(f"Hata: {e}")
+
+
+    await bot.process_commands(message)
 
 @bot.command()
 async def start(ctx):
-    await ctx.send("Merhaba! Ben bir sohbet yöneticisi botuyum!")
+    await ctx.send("Bot aktif! Link paylaşanları otomatik banlayacağım.")
 
 @bot.command()
 @commands.has_permissions(ban_members=True)
 async def ban(ctx, member: discord.Member = None):
     if member:
-        if ctx.author.top_role <= member.top_role:
-            await ctx.send("Eşit veya daha yüksek rütbeli bir kullanıcıyı banlamak mümkün değildir!")
-        else:
-            await ctx.guild.ban(member)
-            await ctx.send(f"Kullanızı {member.name} banlandı")
+        await ctx.guild.ban(member)
+        await ctx.send(f"{member.name} manuel olarak banlandı.")
     else:
-        await ctx.send("Bu komut banlamak istediğiniz kullanıcıyı işaret etmelidir. Örneğin: `!ban @user`")
-
-@ban.error
-async def ban_error(ctx, error):
-    if isinstance(error, commands.MissingPermissions):
-        await ctx.send("Bu komutu çalıştırmak için yeterli izniniz yok.")
-    elif isinstance(error, commands.MemberNotFound):
-        await ctx.send("Kullanıcı bulunamadı!")
+        await ctx.send("Kimi banlayayım? Örn: `!ban @kullanıcı`")
 
 bot.run(token)
